@@ -5,3 +5,14 @@ Thumbs.db
 *.log
 .claude/
 .vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local artifacts produced by the scripts
+*.png
+strategy_registry.json

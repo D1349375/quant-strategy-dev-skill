@@ -1,0 +1,10 @@
+# GitHub language statistics: this is a Python project. The packaged skill
+# bundle and the documentation tree should not be counted as source code.
+*.skill        binary linguist-vendored
+docs/**        linguist-documentation
+references/**  linguist-documentation
+SKILL.md       linguist-documentation
+
+# Normalize line endings so the suite behaves the same on Windows and POSIX.
+*.py           text eol=lf
+*.md           text eol=lf
