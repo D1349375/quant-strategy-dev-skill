@@ -17,6 +17,24 @@ Usage:
 import numpy as np
 
 
+def _truncate_at_bust(r):
+    """
+    Stop the series at the first period that loses 100% or more (v14).
+
+    Compounding past that point is meaningless: 1 + r turns negative, and a
+    second such period flips equity back to positive. Before v14 a 5x run
+    that went bust was reported as total return -924% and max drawdown -159%
+    with no warning. Returns (series ending in -1.0, 1-based bust period or
+    None).
+    """
+    hit = np.flatnonzero(r <= -1.0)
+    if len(hit) == 0:
+        return r, None
+    r = r[:hit[0] + 1].copy()
+    r[-1] = -1.0
+    return r, int(hit[0]) + 1
+
+
 def standard_metrics(returns, periods_per_year):
     """
     Full mandatory metrics dict from a per-period (or per-trade) NET
@@ -33,12 +51,16 @@ def standard_metrics(returns, periods_per_year):
     if ppy <= 0:
         raise ValueError("periods_per_year must be positive")
 
+    r, bust_period = _truncate_at_bust(r)
+    n = len(r)
+
     eq = np.cumprod(1.0 + r)
     total_return = float(eq[-1] - 1)
     years = n / ppy
     cagr = float(eq[-1] ** (1 / years) - 1) if eq[-1] > 0 else -1.0
 
-    mean, std = float(r.mean()), float(r.std(ddof=1))
+    mean = float(r.mean())
+    std = float(r.std(ddof=1)) if n > 1 else 0.0
     vol_ann = std * np.sqrt(ppy)
     sharpe_ann = mean / std * np.sqrt(ppy) if std > 0 else np.nan
     downside = r[r < 0]
@@ -46,7 +68,9 @@ def standard_metrics(returns, periods_per_year):
                    if len(downside) > 1 and downside.std(ddof=1) > 0
                    else np.nan)
 
-    peak = np.maximum.accumulate(eq)
+    # The peak includes the starting equity of 1.0, so an opening loss counts
+    # as drawdown (before v14 it was measured from the first close).
+    peak = np.maximum(np.maximum.accumulate(eq), 1.0)
     dd = eq / peak - 1
     max_dd = float(dd.min())
     # longest underwater stretch (periods from a peak until recovery)
@@ -91,6 +115,8 @@ def standard_metrics(returns, periods_per_year):
         "skew": float(_s(r)),
         "kurtosis_non_excess": float(_k(r, fisher=False)),
         "periods_per_year_used": ppy,
+        "bust": bust_period is not None,
+        "bust_period": bust_period,
     }
 
 
@@ -105,8 +131,11 @@ def standard_charts(returns, periods_per_year, out_path, title=""):
     r = r[np.isfinite(r)]
     if len(r) < 10:
         raise ValueError("too few returns for charts")
+    r, bust_period = _truncate_at_bust(r)
+    if bust_period is not None:
+        title = f"{title} [BUST at period {bust_period}]".strip()
     eq = np.cumprod(1.0 + r)
-    dd = eq / np.maximum.accumulate(eq) - 1
+    dd = eq / np.maximum(np.maximum.accumulate(eq), 1.0) - 1
     win = max(10, min(len(r) // 10, 90))
     roll_vol = np.full(len(r), np.nan)
     for i in range(win, len(r) + 1):

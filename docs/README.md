@@ -23,9 +23,10 @@ These are the documents the agent loads while running the pipeline. The Chinese 
 | [Metric formulas](en/references/metrics-formulas.md) | Every metric the report computes |
 | [Hypothesis-first protocol](en/references/hypothesis-first.md) | Pre-registration, FDR/HLZ, replication, fresh-data adjudication |
 | [Report template](en/references/report-template.md) | The full 15-section deep backtest report structure |
-| [Consistency review](en/references/consistency-review.md) | The two-layer narrative consistency check and its seven red-flag rules |
+| [Consistency review](en/references/consistency-review.md) | The two-layer narrative consistency check and its eleven red-flag rules |
 | [Deployment monitoring](en/references/deployment-monitoring.md) | CUSUM decay alarms, tail-risk drift, and their measured sensitivity limits |
 | [Library integration](en/references/library-integration.md) | Cross-validating against quantstats/pyfolio |
+| [Survival gates](en/references/survival-gates.md) | Robustness, goal-versus-ruin and live-pilot gates: how to read them and what they miss |
 | [Iteration principles](en/references/iteration-principles.md) | Governance rules binding on anyone modifying this skill |
 | [TODO backlog](en/references/TODO.md) | The living backlog with per-item status |
 
@@ -57,3 +58,4 @@ development, and the residual risks left open.
 | [v11](en/iteration-report-v11.md) | Hypothesis pre-registration, FDR control |
 | [v12](en/iteration-report-v12.md) | Evidence rules for agent-generated strategies |
 | [v13](en/iteration-report-v13.md) | Standardized metrics table and four-panel chart |
+| [v14](en/iteration-report-v14.md) | Survival gates: robustness, goal versus ruin, live pilot; three bugs fixed |

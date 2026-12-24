@@ -137,6 +137,9 @@ def deflated_sharpe_ratio(returns, sr_trials, n_trials=None):
         "kurtosis_non_excess": g4,
         "n_obs": n_obs,
         "n_trials_used": n_trials or len(sr_trials),
+        # DSR is unchanged by leverage, so it can look fine on a series that
+        # wipes out the account (v14). Survival is goal_ruin_sim's question.
+        "has_total_loss_period": bool((r <= -1.0).any()),
     }
 
 

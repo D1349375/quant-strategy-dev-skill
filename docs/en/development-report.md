@@ -3,10 +3,10 @@
 > English version of [`docs/zh/development-report.md`](../zh/development-report.md).
 >
 > **Note:** this report was written at v7 and describes the state of the project at that
-> point (49 tests, 6 scripts). The skill has since reached v13 with 118 tests and 12 scripts.
+> point (49 tests, 6 scripts). The skill has since reached v14 with 177 tests and 16 scripts.
 > The narrative of *how the methodology developed* is what makes this document worth keeping;
 > for current status see the [README](../../README.md) and the later
-> [iteration reports](iteration-report-v13.md).
+> [iteration reports](iteration-report-v14.md).
 
 **Document type:** a full development history — motivation, methodology, and the reasoning
 and concrete findings of each iteration — for anyone maintaining or evaluating this skill.

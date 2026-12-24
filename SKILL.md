@@ -1,6 +1,6 @@
 ---
 name: quant-strategy-dev
-description: Use this skill whenever the user is developing, backtesting, or optimizing a quantitative trading strategy — including converting a confirmed TradingView Pine Script strategy into a Python backtest, running parameter optimization, out-of-sample (OOS) testing, walk-forward/CPCV validation, overfitting controls (Deflated Sharpe / PBO), Monte Carlo Permutation Test (MCPT), Kelly criterion position sizing, cross-asset robustness checks, portfolio correlation checks, or producing a deep backtest report. Trigger this any time the user pastes Pine Script code and asks to backtest it, or mentions "策略回測", "quant strategy", "Pine script 轉 Python", "OOS", "walk-forward", "MCPT", "凱莉公式", "參數優化", "過擬合", "回測報告", even if they don't use these exact terms. This skill governs the entire Python-side backtesting pipeline — do not skip steps or assume defaults for data source, parameter ranges, cost assumptions, or validation method; these must be confirmed with the user each time as specified below.
+description: Use this skill whenever the user is developing, backtesting, or optimizing a quantitative trading strategy — including converting a confirmed TradingView Pine Script strategy into a Python backtest, running parameter optimization, out-of-sample (OOS) testing, walk-forward/CPCV validation, overfitting controls (Deflated Sharpe / PBO), Monte Carlo Permutation Test (MCPT), Kelly criterion position sizing, leverage and risk-of-ruin analysis, cross-asset and portfolio correlation checks, or producing a deep backtest report. Trigger whenever the user pastes Pine Script to backtest, or mentions "策略回測", "quant strategy", "Pine script 轉 Python", "OOS", "walk-forward", "MCPT", "凱莉公式", "參數優化", "過擬合", "回測報告", "小資金", "翻倍", "槓桿", "爆倉", even if they don't use these exact terms. This skill governs the entire Python-side backtesting pipeline — do not skip steps or assume defaults for data source, parameter ranges, cost assumptions, or validation method; these must be confirmed with the user each time as specified below.
 ---
 
 # Quant Strategy Development & Backtesting
@@ -43,6 +43,8 @@ description: Use this skill whenever the user is developing, backtesting, or opt
 3. 單筆進場資金比例規則？
 4. **永續合約資金費率（若標的是加密貨幣永續合約，必問）**：策略是否會部署在永續合約上？若是，是否已把歷史資金費率序列納入回測？資金費率每 8 小時結算一次，對持倉跨多個結算時點的短線/波段策略，累積費率損益可能比市場衝擊成本更大，是回測與實盤落差的主要來源之一。有歷史費率序列時用 `scripts/funding_rate_cost.py` 的 `funding_pnl_for_trades()` 逐筆結算疊加進淨報酬；只有平均費率假設時用 `flat_funding_assumption_pnl()` 並在報告中標註「平均費率假設、未用歷史序列」——趨勢行情中費率會聚集飆高（剛好是突破策略獲利的時段），平均假設會系統性低估做多方向的成本，這點要寫進報告。若使用者用現貨資料回測卻要部署在永續上，必須在報告中明確標註這項結構性缺口。
 5. **是否需要額外做非線性市場衝擊成本估算**：固定手續費%假設是線性模型，低估大單相對於商品流動性的真實執行成本。若使用者的部位規模相對於商品日均量不小（或使用者不確定），用 `scripts/market_impact_cost.py` 的平方根衝擊模型額外估算一次，與線性假設的手續費/滑價數字並列呈現，不要互相取代。`impact_coefficient` 預設是未校正值；若使用者手上有歷史實際成交/滑價紀錄，用 `calibrate_impact_coefficient_robust()` 校正（比單純 OLS 版本多了極端值穩健性），檢查三個估計值（OLS、穩健比率估計、剔除極端值後的OLS）是否一致——若差異很大，代表係數本身不穩定，報告中要呈現範圍而非單一數字；若沒有歷史資料，維持用預設值並在報告中清楚標註「未校正」。
+6. **資金目標三問（v14；只要會用槓桿、或使用者講到「翻倍」「N 個月內」這類目標就必問）**：(a) 目標倍數與期限？(b) 權益跌到幾倍就停手？願意整筆歸零也可以，但要講明白；(c) 期限內最多能接受多高的爆倉／停手機率？**(c) 必須在看到 Step 9B 的結果之前回答並記錄**，理由跟預登記通過標準一樣：看完表再定門檻，門檻就沒有意義。
+7. **小資金可行性（v14；同上條件必做）**：從交易所當天的合約規格取得每個商品的最小下單量、數量級距、最小名目金額、維持保證金率，呼叫 `scripts/small_account.py` 的 `account_feasibility()`。不可用記憶中的規格。結果為 `not_tradeable` 就停下來換商品或減少持倉檔數；`tradeable_only_before_drawdown` 代表虧到停手線之前就會下不了單，要提高停手線。費用用 `fee_drag()` 換算成佔本金的比例呈現，槓桿會把費用同倍放大。
 
 ### Step 4 — 詢問是否需要跨資產穩健性測試（每次必問）
 在開始優化前先問使用者：這個策略邏輯是否要同時在 1-2 個相關/同類商品上跑一次一致性檢查（例如策略是在台積電上開發的，就問要不要也丟到聯電、其他權值股測一次）。單一商品上表現好、換到高度相關的商品完全失效，是過擬合的強訊號。使用者可以選擇跳過（例如策略本來就是設計給單一商品的特殊事件驅動邏輯），但一定要問過、並在報告中註記使用者的選擇與理由。
@@ -79,6 +81,15 @@ description: Use this skill whenever the user is developing, backtesting, or opt
 
 若選擇 Walk-Forward，計算 **WFE = OOS總報酬 / IS總報酬**；若選擇 CPCV，計算並報告完整的 PBO 分布。
 
+### Step 7B — 穩健性關卡（v14，強制）
+DSR/PBO 只校正「試了幾組參數」，看不到輸入資料本身的偏差。規則凍結後、跑 Step 8 之前，用**同一套規則、1 倍槓桿、淨報酬**產生以下四組序列，交給 `scripts/robustness_gate.py` 的 `robustness_gate()`：
+1. `universe`：含已下市商品、逐時點認定的完整商品池（只有存活商品不算通過，會判 `missing`）
+2. `offsets`：每一種可能的調倉起點，全部都跑，不可只挑幾個；**從中挑最好的起點等於多測一輪參數**，要登記進 session registry
+3. `delays`：訊號後立刻成交，以及再晚一根 K 棒
+4. `costs`：1 倍與 2 倍成本
+
+沒跑的項目算「未通過」，不是「沒問題」。確實不適用的（例如單一商品沒有商品池問題）用 `not_applicable` 附理由豁免。**結果是 `fail` 就停止，不得進入 Step 9B 用槓桿補救**；`incomplete` 要在摘要寫明缺哪幾項。預設門檻是經驗值、未校正，要改就在 Step 5 假設預登記時先寫死。詳見 `references/survival-gates.md`。
+
 ### Step 8 — Monte Carlo Permutation Test (MCPT)
 對最終候選參數組跑 MCPT，明確指定排列方法（建議：排列交易報酬序列的順序，保留個別交易的損益分布但打亂時間順序，藉此檢驗績效是否依賴特定的時間排列/市場時機，而非單純的損益分布本身），重複 ≥1000 次，計算原始策略績效在隨機分布中的百分位（等同 p-value）。搭配 Bootstrap 重抽樣對 Sharpe/CAGR 估計 95% 信賴區間。
 
@@ -86,6 +97,16 @@ description: Use this skill whenever the user is developing, backtesting, or opt
 
 ### Step 9 — 凱莉公式與部位管理
 呼叫 `scripts/kelly.py` 的 `kelly_variants()` 計算 Full / Half / Quarter Kelly，不要手動重算。若 Full Kelly 為負值，script 會回傳明確的警語，report 中要原樣呈現這個警語，不能省略或淡化。
+
+### Step 9B — 達標與爆倉模擬（v14；使用槓桿或有資金目標時強制）
+DSR、PBO、MCPT 對槓桿完全無感：報酬全部乘 10，DSR 一模一樣。「優勢是不是真的」和「撐不撐得到目標」是兩個問題，這一步回答後者。
+1. 用**樣本外**的 1 倍淨報酬呼叫 `scripts/goal_ruin_sim.py` 的 `goal_race_table()`，帶入 Step 3 的目標、停手線、期限；停手線不得低於 `account_feasibility()` 的 `min_tradeable_multiple`
+2. **盡量提供 `mae`（每期盤中最大不利變動）**。沒有它就看不到盤中強平，爆倉機率會被低估；輸出的 `warnings` 要全部寫進報告
+3. 用 `choose_leverage()` 選槓桿，`max_ruin_prob` 用使用者事先給的數字。它以「優勢打對折」的情境做決定，不可改用回測原始優勢
+4. 判定為 `ruin_budget_exceeded` 或 `goal_driven_by_luck` 時，結論就是「在這個條件下沒有合適的槓桿」，不可放寬門檻重跑到通過
+5. 報告必須附 `format_table()` 的完整表格，包含零優勢那幾列。**達標機率不可單獨引用，一定要和爆倉機率並列**
+
+爆倉機率是下限：bootstrap 不會產生比樣本更糟的崩盤，這點要寫進局限章節。
 
 ### Step 10 — 投組層級相關性檢查（每次必問）
 詢問使用者：目前是否已經有其他策略在實盤或紙上交易中運行。若有：
@@ -108,7 +129,7 @@ description: Use this skill whenever the user is developing, backtesting, or opt
 ### Step 13 — 敘事一致性審查（報告產出後，強制執行，不可跳過）
 報告草稿寫完後，在交給使用者之前，先做一次審查，避免「算數字的 agent 跟寫摘要的 agent 是同一個」造成敘事比數字樂觀的結構性偏誤：
 
-1. **Layer 1（強制、deterministic）**：呼叫 `scripts/consistency_flags.py` 的 `check_consistency()`，輸入這次算出的關鍵數字（DSR、PBO、IS/OOS報酬、Kelly、MCPT p-value、OOS交易筆數、WFE等）與報告的摘要/局限段落文字，取得規則性矛盾清單。
+1. **Layer 1（強制、deterministic）**：呼叫 `scripts/consistency_flags.py` 的 `check_consistency()`，輸入這次算出的關鍵數字（DSR、PBO、IS/OOS報酬、Kelly、MCPT p-value、OOS交易筆數、WFE、Step 7B 的 verdict、Step 9B 選定列的 p_goal/p_ruin/edge_lift、`standard_metrics()` 的 bust 等）與報告的摘要/局限段落文字，取得規則性矛盾清單。
 2. **Layer 2（僅在 Task tool 可用時）**：若當下環境有 subagent 可用，把 Layer 1 的結果連同完整報告全文交給一個全新 context 的 subagent，依 `references/consistency-review.md` 的任務模板，檢查 Layer 1 規則沒抓到的語氣不一致。**沒有 Task tool 的環境（例如 claude.ai 一般對話），由同一個 agent 依同一份 rubric 自我審查一次，不要略過這一步、也不要假裝呼叫了不存在的工具。**
 3. **處理**：抓到的問題直接修正報告用詞，讓敘事跟數字一致，不用逐項列出改了什麼。只有問題等級是「方向性誤導」（結論方向跟數字支持的方向相反）時，才在最終報告留一句簡短註記，說明這裡經過複核後調整；語氣微調（tone_drift）不需要註記，悄悄修正即可。
 
@@ -123,6 +144,8 @@ description: Use this skill whenever the user is developing, backtesting, or opt
 - 用 `cusum_decay_alarm()` 對之後累積的實盤/紙上交易報酬序列做 CUSUM 偵測均值層級的漂移，基準用回測 OOS 或 Walk-Forward 段的均值/標準差（不要用 IS 優化段）
 - 用 `tail_risk_drift_flag()` 額外檢查尾端風險是否惡化——CUSUM 只能抓均值往下漂移，抓不到「均值還好、但尾端風險變胖」這種情況，這是 v3 明確記錄的已知缺口，v4 補上這個輔助檢查，但它只是比率型的經驗法則，不是正式統計檢定，要跟使用者說清楚這點差異。`breach_multiple` 預設值 1.5 未經驗證；若使用者累積了至少4個以上、且同時有「健康」與「衰退」標記的歷史實盤/紙上交易片段，可用 `calibrate_breach_multiple()` 做資料驅動校正，否則維持預設值並明確標註未校正
 
+**小額真倉關卡（v14；紙上交易後、放大資金前必做）**：Demo 測不到真實滑價。先用最小可下單部位跑真倉，每筆成交用 `scripts/live_pilot_gate.py` 的 `fill_cost_bps()` 換算成本，再用 `pilot_cost_gate()` 判定 `scale_up`／`keep_measuring`／`insufficient_sample`／`stop`。可接受的成本上限要在開始前寫死。只有 `scale_up` 才能加碼；優勢是否衰退仍由上面的 CUSUM 負責，兩者都要看。
+
 這不是自動化交易系統，是每次使用者累積一批新的實盤資料後，回來讓 agent 跑一次檢查的輕量流程。詳見 `references/deployment-monitoring.md`。
 
 若使用者目前還不會實盤/紙上交易（例如還在多策略比較階段），這步驟可以簡短註記略過，但仍要問過，並可以提醒使用者之後要進入實盤前記得回來設定。
@@ -136,6 +159,7 @@ description: Use this skill whenever the user is developing, backtesting, or opt
 - `references/metrics-formulas.md` — 所有指標的計算公式，Kelly 對應 `scripts/kelly.py`，市場衝擊成本對應 `scripts/market_impact_cost.py`
 - `references/library-integration.md` — Step 11 與 quantstats/pyfolio 交叉驗證的做法
 - `references/deployment-monitoring.md` — Step 13 部署後監控機制，對應 `scripts/deployment_monitoring.py`
+- `references/survival-gates.md` — v14：Step 7B 穩健性、Step 9B 達標與爆倉、Step 14 小額真倉三道關卡的判讀方式與限制
 - `references/report-template.md` — 深度回測報告的完整 Markdown 模板結構
 
 ## Scripts（一律呼叫，不要在對話中重新手刻公式）
@@ -150,6 +174,10 @@ description: Use this skill whenever the user is developing, backtesting, or opt
 - `scripts/consistency_flags.py` — Step 13 敘事一致性 Layer 1 規則檢查
 - `scripts/mcpt_plot.py` — Step 8 MCPT 排列分布直方圖（v10 起報告強制附圖）
 - `scripts/report_metrics.py` — v13：Step 12 強制的標準指標表 `standard_metrics()`（獲利因子/Sharpe/Sortino/回撤/勝率/盈虧比等完整清單）與標準四面板圖 `standard_charts()`（權益/水下/逐期報酬/滾動波動率）
+- `scripts/small_account.py` — v14：小資金可行性，`account_feasibility()`（最小下單限制）、`liquidation_distance()`（強平距離）、`fee_drag()`（費用佔本金比例）
+- `scripts/robustness_gate.py` — v14：Step 7B 穩健性關卡（商品池、調倉起點、延遲、成本）
+- `scripts/goal_ruin_sim.py` — v14：Step 9B 達標與爆倉模擬，`goal_race_table()`、`choose_leverage()`、`format_table()`
+- `scripts/live_pilot_gate.py` — v14：Step 14 小額真倉成本關卡
 - `scripts/multiple_testing.py` — v11：跨家族多重測試校正，`benjamini_hochberg()`（FDR 控制）與 `harvey_liu_zhu_hurdle()`（t≥3 粗篩）；跨家族總結報告時使用，與 DSR 並列不互相取代
 - `scripts/session_registry.py` 的 `register_hypothesis()`/`get_hypothesis()` — v11：Step 5 前置的假設預登記（機制/預測/網格承諾/通過標準）
 

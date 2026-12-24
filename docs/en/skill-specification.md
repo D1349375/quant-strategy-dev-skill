@@ -138,6 +138,19 @@ report must disclose that honestly.
    removal — agree. A wide spread means the coefficient itself is unstable and the report
    must show a range rather than a point estimate. Without historical data, keep the default
    and label it clearly as uncalibrated.
+6. **Three questions about the capital goal (v14; mandatory whenever leverage is used or the
+   user mentions a goal such as doubling within N months).** (a) What multiple, by when?
+   (b) At what equity multiple does trading stop? Losing everything is an acceptable answer
+   if stated outright. (c) What probability of ruin by the deadline is acceptable? **(c) must
+   be answered and recorded before the Step 9B results are shown**, for the same reason pass
+   criteria are pre-registered.
+7. **Small-account feasibility (v14; same condition).** Read each instrument's minimum
+   quantity, quantity step, minimum notional and maintenance margin rate from the exchange
+   that day, never from memory, and call `account_feasibility()` in
+   `scripts/small_account.py`. `not_tradeable` means change instruments or hold fewer
+   positions. `tradeable_only_before_drawdown` means orders will be rejected before the
+   floor is reached, so raise the floor. Report costs as a share of equity with
+   `fee_drag()`; leverage multiplies them too.
 
 ### Step 4 — ask whether cross-asset robustness testing is wanted (every time)
 
@@ -257,6 +270,26 @@ The full comparison framework, including regime-aware splitting and CPCV, is in
 For walk-forward, compute **WFE = total OOS return / total IS return**. For CPCV, compute
 and report the full PBO distribution.
 
+### Step 7B — robustness gate (mandatory from v14)
+
+DSR and PBO correct only for how many parameter sets were tried; they cannot see biased
+input data. Once the rules are frozen and before Step 8, produce these series with **the same
+rules, 1x leverage, net returns** and pass them to `robustness_gate()` in
+`scripts/robustness_gate.py`:
+
+1. `universe` — a complete point-in-time universe including delisted instruments (survivors
+   alone are reported as `missing`)
+2. `offsets` — every possible rebalance start, not a selection. **Picking the best start is
+   another round of parameter testing** and must be entered in the session registry
+3. `delays` — immediate execution and one bar later
+4. `costs` — 1x and 2x
+
+A check that was not run counts as not passed. Waive a check that truly does not apply
+through `not_applicable`, with a reason. **On `fail`, stop: leverage in Step 9B is not a
+remedy.** On `incomplete`, name the missing checks in the summary. The default thresholds
+are uncalibrated heuristics; change them only in the Step 5 pre-registration. See
+[`references/survival-gates.md`](references/survival-gates.md).
+
 ### Step 8 — Monte Carlo Permutation Test
 
 Run MCPT on the final candidate parameter set, stating the permutation method explicitly
@@ -278,6 +311,27 @@ or the far tail of the null distribution.
 Call `kelly_variants()` in `scripts/kelly.py` for Full, Half and Quarter Kelly. Do not
 recompute by hand. If Full Kelly is negative, the script returns an explicit warning that
 must be reproduced verbatim in the report — not omitted, not softened.
+
+### Step 9B — goal versus ruin (v14; mandatory with leverage or a capital goal)
+
+DSR, PBO and MCPT are blind to leverage: multiply every return by 10 and DSR is identical.
+Whether the edge is real and whether the account survives long enough to reach the goal are
+separate questions. This step answers the second.
+
+1. Call `goal_race_table()` in `scripts/goal_ruin_sim.py` with **out-of-sample** 1x net
+   returns and the goal, floor and deadline from Step 3. The floor may not be below
+   `min_tradeable_multiple` from `account_feasibility()`
+2. **Supply `mae` (worst intra-period move) whenever possible.** Without it intra-period
+   liquidation is invisible and ruin is understated. Put every returned warning in the report
+3. Choose leverage with `choose_leverage()`, using the `max_ruin_prob` the user gave
+   beforehand. It decides on the half-edge case; do not substitute the backtested edge
+4. If the verdict is `ruin_budget_exceeded` or `goal_driven_by_luck`, the conclusion is that
+   no leverage suits these conditions. Do not loosen the limits until something passes
+5. The report must contain the full `format_table()` output, zero-edge rows included.
+   **P(goal) is never quoted without P(ruin)**
+
+P(ruin) is a lower bound, since the bootstrap cannot produce a crash worse than the sample's.
+Say so in the limitations section.
 
 ### Step 10 — portfolio-level correlation check (every time)
 
@@ -335,7 +389,8 @@ same agent both computing the numbers and writing the summary:
 
 1. **Layer 1 (mandatory, deterministic)** — call `check_consistency()` in
    `scripts/consistency_flags.py` with the key figures (DSR, PBO, IS/OOS returns, Kelly,
-   MCPT p-value, OOS trade count, WFE) and the summary and limitations text, to get a list
+   MCPT p-value, OOS trade count, WFE, the Step 7B verdict, p_goal/p_ruin/edge_lift of the
+   chosen Step 9B row, and `bust` from `standard_metrics()`) and the summary and limitations text, to get a list
    of rule-based contradictions.
 2. **Layer 2 (only where a Task tool exists)** — hand Layer 1's output plus the full report
    to a fresh-context subagent using the task template in
@@ -375,6 +430,13 @@ If the user wants monitoring, provide the usage of `scripts/deployment_monitorin
   `calibrate_breach_multiple()` can calibrate it from data. Otherwise keep the default and
   label it uncalibrated.
 
+**Live pilot gate (v14; required after paper trading and before adding capital).** Demo
+accounts do not reproduce real slippage. Trade the smallest tradeable size live, convert each
+fill with `fill_cost_bps()` in `scripts/live_pilot_gate.py`, and let `pilot_cost_gate()`
+return `scale_up`, `keep_measuring`, `insufficient_sample` or `stop`. Fix the acceptable cost
+beforehand. Only `scale_up` permits more capital. Edge decay is still CUSUM's job, so check
+both.
+
 This is not an automated trading system. It is a lightweight loop the user returns to
 whenever they have accumulated a new batch of live data. See
 [`references/deployment-monitoring.md`](references/deployment-monitoring.md).
@@ -400,6 +462,10 @@ Always call these; never re-derive the formulas in conversation.
 | `mcpt_plot.py` | Step 8 permutation distribution histogram (mandatory in reports from v10) |
 | `report_metrics.py` | v13 mandatory `standard_metrics()` table and `standard_charts()` four-panel figure |
 | `multiple_testing.py` | v11 cross-family corrections: `benjamini_hochberg()` FDR control and `harvey_liu_zhu_hurdle()` t ≥ 3 screen; presented alongside DSR, not replacing it |
+| `small_account.py` | v14 small-account feasibility: `account_feasibility()`, `liquidation_distance()`, `fee_drag()` |
+| `robustness_gate.py` | v14 Step 7B gate: universe, rebalance offsets, delay, costs |
+| `goal_ruin_sim.py` | v14 Step 9B simulation: `goal_race_table()`, `choose_leverage()`, `format_table()` |
+| `live_pilot_gate.py` | v14 Step 14 live cost gate |
 
 Every script carries an `if __name__ == "__main__"` smoke test. When in doubt about a
 result, run the file directly before applying it to real strategy data.
