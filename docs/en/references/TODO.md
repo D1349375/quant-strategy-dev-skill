@@ -108,6 +108,27 @@ governance rules that produce this list live in
   Cross-exchange liquidity fragmentation and liquidation cascade risk remain text-only
   disclosures.
 
+## From v14 (survival gates for leverage and small accounts)
+
+- `[x]` Goal-versus-ruin simulation — done in v14: `scripts/goal_ruin_sim.py` (Step 9B)
+- `[x]` Order limits, liquidation distance and fee drag for small accounts — done in v14:
+  `scripts/small_account.py` (Step 3)
+- `[x]` Survivorship bias, rebalance offsets, delay and costs as a mandatory gate — done in
+  v14: `scripts/robustness_gate.py` (Step 7B)
+- `[x]` Live pilot cost gate — done in v14: `scripts/live_pilot_gate.py` (Step 14)
+- `[x]` `standard_metrics()` kept compounding after a bust and left opening losses out of the
+  drawdown; the README's DSR example lacked a required argument — fixed on the spot in v14
+- `[ ]` The ruin simulation never produces anything worse than the sample. It needs synthetic
+  crash scenarios, whose size and frequency must first have a basis
+- `[ ]` Block length uses the n^(1/3) rule of thumb; Politis-White automatic selection (2004,
+  corrected 2009) is not implemented
+- `[ ]` The 7B and 9B thresholds (70%, one half, 5 points) are uncalibrated; that needs several
+  strategies with live outcomes
+- `[ ]` With several open positions, liquidation is approximated as one position, and the user
+  must first combine `mae` to portfolio level
+- `[ ]` 7B depends on the agent following the process; `goal_race_table()` does not check that
+  7B passed (the same weakness as the Step 5 refusal)
+
 ## From v13 (user request: standardized report data)
 
 - `[x]` Mandatory standard metrics table and standard four-panel chart — done in v13:

@@ -91,3 +91,13 @@ def test_dsr_never_returns_nan_on_normal_input():
         trials = np.random.default_rng(seed_offset + 100).normal(0, 0.05, 40)
         result = deflated_sharpe_ratio(r, trials)
         assert not np.isnan(result["dsr"]), f"DSR should never be NaN on well-formed input (seed={seed_offset})"
+
+
+def test_dsr_is_blind_to_leverage_but_flags_total_loss():
+    r = np.random.default_rng(0).normal(0.002, 0.03, 500)
+    trials = np.random.default_rng(1).normal(0, 0.03, 50)
+    base = deflated_sharpe_ratio(r, trials)
+    geared = deflated_sharpe_ratio(r * 20, trials)
+    assert geared["dsr"] == pytest.approx(base["dsr"])
+    assert base["has_total_loss_period"] is False
+    assert geared["has_total_loss_period"] is True

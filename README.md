@@ -16,7 +16,7 @@ numbers it is summarizing.
 
 ## What this is
 
-The core of the repository is twelve tested Python modules implementing the statistical
+The core of the repository is sixteen tested Python modules implementing the statistical
 checks that separate an institutional backtest from a retail one, plus the agent instruction
 set (`SKILL.md`) that makes calling them mandatory rather than optional.
 
@@ -26,7 +26,9 @@ without touching the agent side at all.
 **Scope.** This pipeline addresses **Type I error control**: given a backtest result, how
 credibly can you say it is an edge rather than noise? It does not address alpha discovery —
 whether an exploitable inefficiency exists at all. That distinction is stated here because
-overclaiming it would defeat the purpose; the
+overclaiming it would defeat the purpose. From v14 it also asks a second question for
+leveraged or small accounts: given that edge, does the account survive long enough to reach
+its goal? The
 [limitations analysis](docs/en/skill-limitations-analysis.md) goes further.
 
 ## Quick start
@@ -38,7 +40,7 @@ pip install -r requirements.txt
 python -m pytest
 ```
 
-That runs 118 tests across the twelve modules. Every script also carries a self-contained
+That runs 177 tests across the sixteen modules. Every script also carries a self-contained
 smoke test you can run directly:
 
 ```bash
@@ -58,9 +60,11 @@ returns = np.random.default_rng(0).normal(0.001, 0.02, 500)
 # serially correlated, which makes DSR optimistic in the dangerous direction.
 print(ljung_box_test(returns))
 
-# n_trials is the number of parameter combinations you tested. Overestimate it:
+# sr_trials: per-period Sharpe ratios of every combination you tested.
+# n_trials: how many there were, including earlier sessions. Overestimate it:
 # a higher count makes the test harder to pass, which errs toward caution.
-print(deflated_sharpe_ratio(returns, n_trials=120))
+sr_trials = np.random.default_rng(1).normal(0, 0.03, 120)
+print(deflated_sharpe_ratio(returns, sr_trials, n_trials=120))
 ```
 
 ```python
@@ -91,9 +95,11 @@ statistically load-bearing ones:
 | **5** | **Refuses to run the grid without a pre-registered hypothesis** — the economic mechanism (who is losing money on the other side, and why), the prediction, the committed grid size, and pass criteria fixed in advance. Ranks on Calmar/Sortino, never raw return. |
 | **6** | Deflated Sharpe Ratio, PBO via CSCV, effective trial counts, an IID check before DSR, and a **cross-run ledger** so iterating on the same strategy across sessions accumulates trials rather than resetting the denominator. |
 | **7** | Out-of-sample design, with a mandatory **embargo buffer** at every train/test boundary. |
+| **7B** | **Robustness gate** — complete universe including delisted symbols, every rebalance start, delayed execution, doubled costs. A check that was not run counts as not passed. |
 | **8** | MCPT over ≥1000 permutations, with the distribution plot mandatory — a percentile alone hides whether the observation sits in the bulk or the tail. |
+| **9B** | **Goal versus ruin** — DSR is unchanged by leverage, so this simulates whether the account reaches its goal before its floor, decides on half the backtested edge, and shows what zero edge would have achieved. |
 | **13** | **Narrative consistency review** — deterministic rules compare the report's wording against its own numbers, because the agent writing the summary is the agent that computed them. |
-| **14** | Post-deployment CUSUM and tail-risk monitoring against the OOS baseline. |
+| **14** | Post-deployment CUSUM and tail-risk monitoring against the OOS baseline, plus a **live pilot gate** on real execution costs before capital is added. |
 
 The full specification is in [docs/en/skill-specification.md](docs/en/skill-specification.md).
 
@@ -113,6 +119,10 @@ The full specification is in [docs/en/skill-specification.md](docs/en/skill-spec
 | [`mcpt_plot.py`](scripts/mcpt_plot.py) | Permutation distribution histogram with the observed value marked |
 | [`consistency_flags.py`](scripts/consistency_flags.py) | Deterministic narrative-versus-numbers contradiction rules |
 | [`kelly.py`](scripts/kelly.py) | Full / Half / Quarter Kelly with explicit negative-edge warnings |
+| [`goal_ruin_sim.py`](scripts/goal_ruin_sim.py) | P(goal before ruin) by leverage and edge haircut, via stationary bootstrap |
+| [`small_account.py`](scripts/small_account.py) | Exchange order limits, liquidation distance and fee drag for small accounts |
+| [`robustness_gate.py`](scripts/robustness_gate.py) | Survivorship, rebalance timing luck, delay and cost gate |
+| [`live_pilot_gate.py`](scripts/live_pilot_gate.py) | Real fill costs versus the break-even cost |
 
 Each module opens with a `WHY THIS FILE EXISTS` block explaining the failure it was written
 to prevent, and states its own known limitations in the docstring rather than in a footnote.

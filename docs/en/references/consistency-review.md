@@ -39,6 +39,10 @@ known number.
 | `MCPT_NOT_SIGNIFICANT_BUT_CLAIMED_EFFECTIVE` | MCPT p-value > 0.05 while the summary uses phrases such as "the strategy works" or "significantly better than random" | Failing the significance test rules out claiming the strategy is effective |
 | `INSUFFICIENT_SAMPLE_CONFIDENT_LANGUAGE` | Pooled OOS trade count below threshold (default 100) but the summary is highly assertive with no small-sample caveat | Small samples require discounted conclusions; the tone should not match that of a well-powered result |
 | `WFE_LOW_NOT_DISCUSSED` | Walk-forward used, WFE < 0.5, and the limitations section does not discuss it | A clearly low WFE is an overfitting warning of the same family as the IS/OOS gap and should not be ignored |
+| `BUST_NOT_IN_SUMMARY` (v14) | The backtest wiped out the account and the summary does not say so | No other figure means anything after that; the limitations section alone is not enough |
+| `RUIN_RISK_NOT_IN_SUMMARY` (v14) | P(ruin) > 10% at the recommended leverage, not mentioned in the summary | Quoting P(goal) without P(ruin) tells half the story |
+| `GOAL_LUCK_NOT_DISCLOSED` (v14) | P(goal) is quoted while the edge adds < 5 points, undisclosed | A strategy with no edge would have nearly the same P(goal) |
+| `ROBUSTNESS_NOT_PASSED_POSITIVE_LANGUAGE` (v14) | Robustness gate is fail or incomplete but the summary uses positive language | Data bias has not been ruled out, so effectiveness cannot be claimed |
 
 ## Honest statement of the current limits of this list
 

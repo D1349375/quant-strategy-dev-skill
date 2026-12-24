@@ -21,6 +21,10 @@
 | `MCPT_NOT_SIGNIFICANT_BUT_CLAIMED_EFFECTIVE` | MCPT p-value > 0.05，但摘要用「策略有效」「顯著優於隨機」等字眼 | 沒通過統計顯著性檢定，不該宣稱策略「有效」 |
 | `INSUFFICIENT_SAMPLE_CONFIDENT_LANGUAGE` | OOS 合併交易筆數低於門檻（預設100），但摘要用高度肯定的語氣、沒有樣本不足的但書 | 樣本太少時任何結論都該打折扣，語氣不該跟樣本充足時一樣篤定 |
 | `WFE_LOW_NOT_DISCUSSED` | 使用 Walk-Forward 時 WFE < 0.5，局限段落沒討論 | WFE 明顯偏低是過擬合警訊，跟 IS/OOS 落差是同一類問題，不該被忽略 |
+| `BUST_NOT_IN_SUMMARY`（v14） | 回測中帳戶歸零，但摘要沒寫 | 帳戶歸零後其他數字都沒有意義，只寫在局限段落不夠 |
+| `RUIN_RISK_NOT_IN_SUMMARY`（v14） | 建議槓桿下爆倉機率 > 10%，摘要沒提 | 只講達標機率、不講爆倉機率，等於只講一半 |
+| `GOAL_LUCK_NOT_DISCLOSED`（v14） | 引用達標機率，但優勢貢獻 < 5 個百分點且未說明 | 沒有優勢的策略也有差不多的達標機率 |
+| `ROBUSTNESS_NOT_PASSED_POSITIVE_LANGUAGE`（v14） | 穩健性關卡為 fail 或 incomplete，摘要卻用正面用詞 | 資料偏差還沒排除，不能宣稱有效 |
 
 ## 誠實聲明：這份清單目前的侷限
 

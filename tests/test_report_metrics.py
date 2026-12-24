@@ -61,3 +61,37 @@ def test_charts_created(tmp_path):
 def test_charts_too_few_returns_raises(tmp_path):
     with pytest.raises(ValueError):
         standard_charts([0.01] * 5, 104, str(tmp_path / "c.png"))
+
+
+def test_bust_is_absorbing_and_flagged():
+    # Two -150% periods used to flip equity back to positive.
+    r = np.array([0.01, -0.01] * 10 + [-1.5, -1.5] + [0.5] * 5)
+    m = standard_metrics(r, 365)
+    assert m["bust"] is True and m["bust_period"] == 21
+    assert m["total_return"] == -1.0
+    assert m["cagr"] == -1.0
+    assert m["max_drawdown"] == -1.0
+    assert m["n_periods"] == 21
+
+
+def test_bust_in_first_period_does_not_crash():
+    m = standard_metrics([-2.0] + [0.1] * 20, 365)
+    assert m["bust_period"] == 1 and m["total_return"] == -1.0
+    assert m["max_drawdown"] == -1.0
+
+
+def test_opening_loss_counts_as_drawdown():
+    m = standard_metrics([-0.30] + [0.01] * 15, 365)
+    assert m["max_drawdown"] == pytest.approx(-0.30)
+    assert m["longest_underwater_periods"] == 16
+
+
+def test_healthy_series_is_not_bust():
+    m = standard_metrics([0.01, -0.02] * 10, 365)
+    assert m["bust"] is False and m["bust_period"] is None
+
+
+def test_charts_survive_a_bust(tmp_path):
+    out = str(tmp_path / "b.png")
+    standard_charts([0.01, -0.02] * 10 + [-1.2] + [0.1] * 5, 365, out)
+    assert os.path.getsize(out) > 20000

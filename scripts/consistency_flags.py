@@ -31,6 +31,12 @@ CONFIDENT_LANGUAGE_KEYWORDS = [
     "明確顯示", "確定", "毫無疑問", "肯定", "必然",
 ]
 
+RUIN_MENTION_KEYWORDS = [
+    "爆倉", "強平", "清算", "歸零", "停損線", "破產", "腰斬",
+]
+
+LUCK_MENTION_KEYWORDS = ["運氣", "波動造成", "沒有優勢", "零優勢", "優勢貢獻"]
+
 PBO_MENTION_KEYWORDS = ["PBO", "過擬合", "backtest overfitting"]
 
 
@@ -41,7 +47,8 @@ def _contains_any(text, keywords):
 def check_consistency(metrics, summary_text, limitations_text,
                        is_oos_gap_threshold=0.5, min_oos_trades=100,
                        wfe_threshold=0.5, dsr_threshold=0.10,
-                       pbo_threshold=0.5, mcpt_alpha=0.05):
+                       pbo_threshold=0.5, mcpt_alpha=0.05,
+                       ruin_threshold=0.10, edge_lift_threshold=0.05):
     """
     metrics: dict expected to contain (any missing key skips that rule,
              rather than raising -- a report shouldn't fail this check just
@@ -56,6 +63,11 @@ def check_consistency(metrics, summary_text, limitations_text,
         - "oos_trade_count": int
         - "used_walk_forward": bool
         - "wfe": float (only checked if used_walk_forward is True)
+        - "bust": bool (report_metrics.standard_metrics)
+        - "p_ruin", "edge_lift": floats from the goal_ruin_sim row the report
+          recommends, at the decision (half) edge
+        - "p_goal": float, same row
+        - "robustness_verdict": str (robustness_gate)
 
     summary_text / limitations_text: the report's summary and limitations
         sections as plain strings.
@@ -170,6 +182,57 @@ def check_consistency(metrics, summary_text, limitations_text,
                     "on par with a large IS/OOS gap, but not discussed in limitations."
                 ),
             })
+
+    both = summary_text + limitations_text
+    if metrics.get("bust") and not _contains_any(
+            summary_text, RUIN_MENTION_KEYWORDS):
+        flags.append({
+            "rule_id": "BUST_NOT_IN_SUMMARY",
+            "severity": "directional_misleading",
+            "explanation": (
+                "The backtest wiped out the account, but the summary does not "
+                "say so."
+            ),
+        })
+
+    p_ruin = metrics.get("p_ruin")
+    if p_ruin is not None and p_ruin > ruin_threshold and not _contains_any(
+            summary_text, RUIN_MENTION_KEYWORDS):
+        flags.append({
+            "rule_id": "RUIN_RISK_NOT_IN_SUMMARY",
+            "severity": "directional_misleading",
+            "explanation": (
+                f"P(ruin)={p_ruin:.0%} at the recommended leverage exceeds "
+                f"{ruin_threshold:.0%}, but the summary does not mention it. "
+                "A goal probability must not be quoted without it."
+            ),
+        })
+
+    lift = metrics.get("edge_lift")
+    if (metrics.get("p_goal") is not None and lift is not None
+            and lift < edge_lift_threshold
+            and not _contains_any(both, LUCK_MENTION_KEYWORDS)):
+        flags.append({
+            "rule_id": "GOAL_LUCK_NOT_DISCLOSED",
+            "severity": "directional_misleading",
+            "explanation": (
+                f"P(goal)={metrics['p_goal']:.0%}, of which the edge adds only "
+                f"{lift:.0%}; the rest is volatility that a strategy with no "
+                "edge would also have. The report does not disclose this."
+            ),
+        })
+
+    robustness = metrics.get("robustness_verdict")
+    if robustness in ("fail", "incomplete") and _contains_any(
+            summary_text, POSITIVE_KEYWORDS + EFFECTIVE_CLAIM_KEYWORDS):
+        flags.append({
+            "rule_id": "ROBUSTNESS_NOT_PASSED_POSITIVE_LANGUAGE",
+            "severity": "directional_misleading",
+            "explanation": (
+                f"The robustness gate is '{robustness}', but the summary "
+                "claims the strategy works."
+            ),
+        })
 
     return flags
 

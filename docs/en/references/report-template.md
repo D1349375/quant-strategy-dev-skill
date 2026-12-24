@@ -26,6 +26,8 @@ without context.
   abandon)? Take a clear position; do not hedge into vagueness.
 - If DSR or PBO indicates elevated overfitting risk, the verdict must reflect that. It
   cannot be drowned out by other attractive metrics.
+- The robustness gate verdict (v14). Any quoted goal probability must appear in the same
+  sentence as the ruin probability.
 
 ## 1. Strategy logic summary
 Entry and exit rules, stop-loss and take-profit settings, long/short direction — the
@@ -67,7 +69,8 @@ ultimately be retained.
 table, listing every item without cherry-picking**: periods/trades, total return, CAGR,
 annualized volatility, Sharpe (naive, labelled uncorrected), Sortino, max drawdown, longest
 underwater period, Calmar, **profit factor**, win rate, average win / average loss,
-reward/risk ratio, expectancy, max consecutive losses, skewness, kurtosis. Add the items the
+reward/risk ratio, expectancy, max consecutive losses, skewness, kurtosis, and whether the
+account went bust (`bust`; if true, it opens the summary). Add the items the
 script does not cover: average holding time, and the fee and funding-rate contribution. Emit
 one table each for IS and OOS in the same format, side by side (the IS/OOS comparison is a
 standing requirement).
@@ -81,6 +84,12 @@ standing requirement).
 - Kelly recommendation: Full / Half / Quarter Kelly values and which to adopt (from
   `scripts/kelly.py`; if negative, reproduce the warning verbatim)
 
+### 5.1 Goal versus ruin (v14; mandatory with leverage or a capital goal; a missing table means the report is incomplete)
+- The goal multiple, deadline, floor and acceptable ruin probability the user set beforehand
+- The `account_feasibility()` result and the date the contract limits were read
+- The full `format_table()` output, zero-edge rows included, and every warning
+- The `choose_leverage()` verdict; if no leverage qualifies, say so
+
 ## 6. Risk-adjusted return and tail risk
 Table: CAGR, Sharpe (uncorrected), DSR, Sortino, Calmar, max drawdown (with duration),
 exposure time, VaR, CVaR.
@@ -93,6 +102,10 @@ exposure time, VaR, CVaR.
 - Walk-forward: WFE value and per-fold performance chart; if regime-aware, per-regime
   comparison
 - CPCV: the PBO distribution plot
+
+### 7.1 Robustness gate (mandatory from v14; a missing table means the report is incomplete)
+Status and figures of the four `robustness_gate()` checks: universe, rebalance offsets,
+delay, costs. Give the reason for each waiver and write "not run" for anything missing.
 
 ## 8. Statistical significance testing (MCPT)
 [Figure: permutation distribution histogram with the observed strategy marked — **mandatory**,
@@ -134,7 +147,8 @@ and standard deviation), the tail-risk monitoring baseline and threshold
 (`tail_risk_drift_flag`), how often to come back and check, and the recommended action on an
 alarm (re-examine, rather than continuing to scale as planned) — noting that tail-risk
 monitoring is a rule of thumb rather than a formal statistical test. If the user opted out,
-note it briefly.
+note it briefly. Before live trading, also state the pilot gate's cost limit and minimum
+number of fills (v14).
 
 ## 15. Limitations and next steps
 Honestly list the risks this backtest did not cover, for example:

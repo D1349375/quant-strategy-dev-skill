@@ -114,3 +114,32 @@ def test_contradictory_report_flags_multiple_rules():
     bad_limitations = "無重大風險。"
     flags = check_consistency(bad_metrics, bad_summary, bad_limitations)
     assert len(flags) >= 5
+
+
+def _ids(metrics, summary, limitations=""):
+    return {f["rule_id"] for f in check_consistency(metrics, summary, limitations)}
+
+
+def test_bust_must_be_in_the_summary():
+    assert "BUST_NOT_IN_SUMMARY" in _ids({"bust": True}, "Sharpe 良好。", "曾爆倉")
+    assert not _ids({"bust": True}, "此槓桿下帳戶爆倉。")
+    assert not _ids({"bust": False}, "Sharpe 良好。")
+
+
+def test_ruin_probability_must_accompany_the_goal():
+    assert "RUIN_RISK_NOT_IN_SUMMARY" in _ids({"p_ruin": 0.4}, "三個月翻倍機率 45%。")
+    assert not _ids({"p_ruin": 0.4}, "翻倍機率 45%，碰停損線機率 40%。")
+    assert not _ids({"p_ruin": 0.05}, "三個月翻倍機率 45%。")
+
+
+def test_luck_driven_goal_must_be_disclosed():
+    m = {"p_goal": 0.3, "edge_lift": 0.01}
+    assert "GOAL_LUCK_NOT_DISCLOSED" in _ids(m, "翻倍機率 30%。")
+    assert not _ids(m, "翻倍機率 30%。", "其中大多來自運氣。")
+
+
+def test_unfinished_robustness_gate_blocks_positive_language():
+    rule = "ROBUSTNESS_NOT_PASSED_POSITIVE_LANGUAGE"
+    for v in ("fail", "incomplete"):
+        assert rule in _ids({"robustness_verdict": v}, "策略有效。")
+    assert not _ids({"robustness_verdict": "pass"}, "策略有效。")
